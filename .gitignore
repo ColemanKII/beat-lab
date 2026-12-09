@@ -1,0 +1,21 @@
+# Local environments, downloads, and user files
+.venv/
+work/runtime/
+work/bin/
+work/models/
+work/downloads/
+tracks/
+outputs/
+__pycache__/
+*.pyc
+*.log
+*.lnk
+*.ncm
+*.mp3
+*.wav
+*.flac
+*.lrc
+*.ckpt
+*.th
+*.whl
+.env
