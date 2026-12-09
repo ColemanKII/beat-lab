@@ -19,3 +19,8 @@ __pycache__/
 *.th
 *.whl
 .env
+
+# Local settings and temporary audio
+work/preferences.json
+work/.preferences-*
+work/temp/

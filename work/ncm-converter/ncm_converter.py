@@ -14,6 +14,13 @@ from tkinterdnd2 import COPY, DND_FILES, TkinterDnD
 FFMPEG = Path(__file__).resolve().parents[1] / "bin" / "ffmpeg.exe"
 
 
+def extract_audio(source, target):
+    result = decrypt_to_file(str(source), str(target))
+    if result.truncated or not result.fmt or result.fmt == "bin":
+        raise ValueError("无法识别完整的音频内容")
+    return result.fmt
+
+
 def convert(source):
     if source.suffix.lower() != ".ncm" or not source.is_file():
         raise ValueError("请选择有效的 .ncm 文件")
@@ -25,11 +32,8 @@ def convert(source):
     with TemporaryDirectory(prefix=".ncm-convert-", dir=source.parent) as temp:
         audio = Path(temp) / "audio"
         mp3 = Path(temp) / "audio.mp3"
-        result = decrypt_to_file(str(source), str(audio))
-        if result.truncated or not result.fmt or result.fmt == "bin":
-            raise ValueError("无法识别完整的音频内容")
-
-        codec = ["-c:a", "copy"] if result.fmt == "mp3" else [
+        audio_format = extract_audio(source, audio)
+        codec = ["-c:a", "copy"] if audio_format == "mp3" else [
             "-c:a", "libmp3lame", "-q:a", "2",
         ]
         completed = subprocess.run(
