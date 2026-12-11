@@ -22,6 +22,6 @@ NCM 容器解析代码来自 [ncmdump-local v1.2.0](https://github.com/Calvin-Vo
 ## 项目创作者 / Credits
 
 - **[ColemanKII](https://github.com/ColemanKII)** — 项目发起人、创意与需求提出（Project Creator & Concept Design）。
-- **[OpenAI Codex](https://openai.com/codex/)** — AI 共同开发者，主要负责代码实现（AI Co-developer）。
+- **[OpenAI Codex](https://github.com/codex)** — AI 共同开发者，主要负责代码实现（AI Co-developer）。
 
 本项目由 ColemanKII 提出创意与需求，主要由 OpenAI Codex 完成代码实现，并非项目发起人独立编写。
