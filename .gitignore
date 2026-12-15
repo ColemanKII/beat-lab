@@ -24,3 +24,5 @@ __pycache__/
 work/preferences.json
 work/.preferences-*
 work/temp/
+work/history.json
+work/preview-*/

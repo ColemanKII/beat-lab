@@ -1,4 +1,4 @@
-# Beat Lab 2.0
+# Beat Lab 3.0
 
 Windows 桌面音频工具。使用 BS-RoFormer 或 Mel-Band RoFormer 提取人声和伴奏，也可使用 Demucs 分成四轨。内置本地 NCM 转 MP3。
 
@@ -7,6 +7,12 @@ Windows 桌面音频工具。使用 BS-RoFormer 或 Mel-Band RoFormer 提取人�
 1. 安装 64 位 Python 3.12，安装时启用 Windows 的 `py` 启动器和 Tcl/Tk。
 2. 分离音轨需要支持 CUDA 的 NVIDIA 显卡及兼容 CUDA 12.8 的驱动。安装和首次加载各分离模型需要联网，CUDA 依赖和模型会占用数 GB 磁盘空间。
 3. 如果希望运行环境、模型和默认输出放在 D 盘，先将源码解压到 D 盘。双击 `Install.cmd`。安装完成后双击 `Start-Beat-Lab.cmd`。
+
+## 3.0 更新与升级
+
+启动后进入「分离记录」。按歌曲、歌手或音轨搜索，展开歌曲即可试听各条音轨。底部播放器可控制播放进度，按空格暂停或继续。要处理新歌曲，请点击侧栏「新建分离」。
+
+从 2.0 升级时，先关闭应用，备份原目录。将新版解压后把项目文件合并到原目录，保留原有的 work 和 tracks 内容，再运行 Install.cmd 更新依赖。请勿删除原来的音轨文件，历史记录只保存索引。
 
 ## 使用
 

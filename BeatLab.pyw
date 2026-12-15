@@ -118,45 +118,152 @@ def save_preferences(destination, preset):
 
 def gui():
     import threading
-    import winsound
+    from beat_library import mount_library
     import tkinter as tk
     from tkinter import filedialog, messagebox, ttk
 
+    import ctypes
+
+    # Give Explorer a dedicated taskbar group before Tk creates any windows.
+    ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("BeatLab.Desktop.Studio")
+    ctypes.windll.user32.SetProcessDPIAware()
     window = tk.Tk()
+    from beat_ui import setup_scale, px, animate, mix
+
+    setup_scale(window)
     sys.path.insert(0, str(ROOT / "work" / "ncm-converter"))
     window.title("Beat Lab")
     icon = ROOT / "Beat-Lab.ico"
     if icon.is_file():
         window.iconbitmap(default=str(icon))
-    window.geometry("820x660")
-    window.minsize(720, 630)
+        window.iconbitmap(str(icon))
+    from beat_ui import (
+        BG,
+        INK,
+        MUTED,
+        RED,
+        GRAY,
+        LINE,
+        SOFT,
+        Button,
+        canvas,
+        label,
+        rect,
+        txt,
+        icon,
+        font,
+        fit,
+    )
 
-    background = "#EDF2F6"
-    ink = "#122432"
-    muted = "#526473"
-    accent = "#087C72"
-    header = "#122634"
-    window.configure(background=background)
+    window.geometry(
+        f"{min(px(1190), window.winfo_screenwidth() - 60)}x{min(px(795), window.winfo_screenheight() - 90)}"
+    )
+    window.minsize(px(960), px(670))
+    window.geometry(
+        f"+{max(0, (window.winfo_screenwidth() - px(1190)) // 2)}+{max(0, (window.winfo_screenheight() - px(795) - px(60)) // 2)}"
+    )
+    background, ink, muted, accent = BG, INK, MUTED, RED
+    window.configure(bg=BG)
     style = ttk.Style(window)
     style.theme_use("clam")
-    style.configure("Beat.TButton", font=("Microsoft YaHei UI", 10), padding=(14, 8),
-                    background="#E5EDF2", foreground=ink, borderwidth=0)
-    style.map("Beat.TButton", background=[("active", "#D4E3EB")])
-    style.configure("Primary.Beat.TButton", background=accent, foreground="white",
-                    font=("Microsoft YaHei UI", 10, "bold"), padding=(22, 10))
-    style.map("Primary.Beat.TButton",
-              background=[("disabled", "#CCD8DD"), ("active", "#066459")],
-              foreground=[("disabled", "#42545E"), ("active", "white")])
-    style.configure("Beat.TEntry", padding=8, fieldbackground="#F3F6F8")
-    style.configure("Beat.TCombobox", padding=7)
-    style.map("Beat.TCombobox", fieldbackground=[("readonly", "#F3F6F8")])
-    style.configure("Beat.Horizontal.TProgressbar", background=accent, troughcolor="#E2EAEF",
-                    borderwidth=0, lightcolor=accent, darkcolor=accent)
+    style.configure(
+        "Beat.TButton",
+        font=font(14),
+        padding=(px(16), px(10)),
+        background=GRAY,
+        foreground=INK,
+        borderwidth=0,
+    )
+    style.map("Beat.TButton", background=[("active", LINE)])
+    style.configure(
+        "Primary.Beat.TButton",
+        background=RED,
+        foreground=BG,
+        font=font(15, True),
+        padding=(px(26), px(11)),
+    )
+    style.map(
+        "Primary.Beat.TButton",
+        background=[("disabled", LINE), ("active", "#ca1635")],
+        foreground=[("disabled", MUTED), ("active", BG)],
+    )
+    style.configure(
+        "Beat.Horizontal.TProgressbar",
+        background=RED,
+        troughcolor=GRAY,
+        borderwidth=0,
+        lightcolor=RED,
+        darkcolor=RED,
+        thickness=4,
+    )
+    style.layout(
+        "Library.Vertical.TScrollbar",
+        [
+            (
+                "Vertical.Scrollbar.trough",
+                {
+                    "sticky": "ns",
+                    "children": [("Vertical.Scrollbar.thumb", {"expand": "1", "sticky": "nswe"})],
+                },
+            )
+        ],
+    )
+    style.configure(
+        "Library.Vertical.TScrollbar",
+        background=LINE,
+        troughcolor=BG,
+        bordercolor=BG,
+        lightcolor=BG,
+        darkcolor=BG,
+        arrowsize=px(9),
+        gripcount=0,
+    )
+    player = tk.Frame(window, bg=BG)
+    player.pack(side="bottom", fill="x")
+    tk.Frame(window, bg=LINE, height=1).pack(side="bottom", fill="x")
+    sidebar = tk.Frame(window, bg=GRAY, width=px(211), padx=px(14), pady=px(26))
+    sidebar.pack(side="left", fill="y")
+    sidebar.pack_propagate(False)
+    tk.Frame(window, bg=LINE, width=1).pack(side="left", fill="y")
+    brand = canvas(sidebar, width=178, height=50)
+    brand.pack(fill="x", pady=(0, px(30)))
+    rect(brand, 10, 5, 40, 40, 12, RED)
+    for i, h in enumerate([9, 18, 28, 15, 8]):
+        brand.create_line(
+            20 + i * 5, 25 - h / 2, 20 + i * 5, 25 + h / 2, fill=BG, width=3, capstyle="round"
+        )
+    txt(brand, 61, 24, "Beat Lab", 23, INK, True)
+    workspace = tk.Frame(window, bg=BG)
+    workspace.pack(fill="both", expand=True)
+    studio = tk.Frame(workspace, bg=BG, padx=px(36), pady=px(26))
+    library = tk.Frame(workspace, bg=BG, padx=px(34), pady=px(26))
+    nav_buttons = {}
 
-    banner = tk.Frame(window, bg=header, padx=28, pady=17)
-    banner.pack(fill="x")
-    tk.Label(banner, text="Beat Lab", bg=header, fg="white",
-             font=("Segoe UI", 23, "bold")).pack(side="left")
+    visible = None
+
+    def show(page):
+        nonlocal visible
+        window.focus_set()
+        if page is visible:
+            return
+        previous = visible
+        visible = page
+        for view, button in nav_buttons.items():
+            button.active = view is page
+            button.draw()
+        page.place(relwidth=1, relheight=1, x=0, y=0)
+        page.lift()
+        if previous:
+            previous.place_forget()
+            animate(workspace, "page", 195, lambda t: page.place_configure(y=px(18 * (1 - t))))
+
+    window.show_library = lambda: show(library)
+    label(sidebar, "资料库", 12, MUTED, True).pack(anchor="w", padx=px(13), pady=(0, px(9)))
+    for page, caption, symbol in ((library, "分离记录", "library"), (studio, "新建分离", "add")):
+        button = Button(sidebar, lambda view=page: show(view), caption, symbol, h=44, kind="nav")
+        button.pack(fill="x", pady=px(2))
+        nav_buttons[page] = button
+    label(sidebar, "工具", 12, MUTED, True).pack(anchor="w", padx=px(13), pady=(px(32), px(9)))
     converter_window = None
 
     def open_converter():
@@ -169,12 +276,21 @@ def gui():
             from ncm_converter import create_app
 
             converter_window = create_app(window)
+            converter_window.geometry(f"{px(620)}x{px(420)}")
         except Exception as error:
             messagebox.showerror("无法打开 NCM 转换器", str(error), parent=window)
 
-    ttk.Button(banner, text="NCM 转 MP3…", style="Beat.TButton",
-               command=open_converter).pack(side="right")
+    Button(sidebar, open_converter, "NCM 转 MP3", "convert", h=44, kind="nav").pack(fill="x")
 
+    def open_output():
+        try:
+            folder = Path(dest.get().strip())
+            folder.mkdir(parents=True, exist_ok=True)
+            os.startfile(folder)
+        except OSError as error:
+            messagebox.showerror("无法打开输出目录", str(error), parent=window)
+
+    Button(sidebar, open_output, "输出文件夹", "folder", h=44, kind="nav").pack(fill="x", pady=px(4))
     presets = {
         "高质量 · BS-RoFormer": ("quality", "输出伴奏和人声。适合优先追求分离质量时使用。"),
         "快速 · BS-RoFormer": ("fast", "输出伴奏和人声。减少处理时间。"),
@@ -185,20 +301,44 @@ def gui():
     saved_destination = preferences.get("destination")
     saved_preset = preferences.get("preset")
     source = tk.StringVar()
-    dest = tk.StringVar(value=saved_destination if isinstance(saved_destination, str) and saved_destination else str(ROOT / "tracks"))
-    initial_preset = next((label for label, (key, _) in presets.items() if key == saved_preset), next(iter(presets)))
+    dest = tk.StringVar(
+        value=saved_destination
+        if isinstance(saved_destination, str) and saved_destination
+        else str(ROOT / "tracks")
+    )
+    initial_preset = next(
+        (label for label, (key, _) in presets.items() if key == saved_preset), next(iter(presets))
+    )
     selected = tk.StringVar(value=initial_preset)
     detail = tk.StringVar(value=presets[selected.get()][1])
     status = tk.StringVar(value="请选择一首音频")
     result_dir = None
-    tracks = {}
+    history_index = ROOT / "work" / "history.json"
+    public_desktop = Path.home() / "Desktop"
 
-    panel = tk.Frame(window, bg="white", padx=24, pady=16,
-                     highlightbackground="#D8E3EA", highlightthickness=1)
-    panel.pack(fill="both", expand=True, padx=24, pady=(18, 12))
-    panel.columnconfigure(0, weight=1)
-    tk.Label(panel, text="分离人声和伴奏", bg="white", fg=ink,
-             font=("Microsoft YaHei UI", 18, "bold")).grid(row=0, column=0, columnspan=2, sticky="w", pady=(0, 11))
+    def history_roots():
+        output = dest.get().strip()
+        roots = [ROOT / "tracks", public_desktop]
+        if output:
+            roots.append(Path(output).absolute())
+        return roots
+
+    refresh_history, stop_playback = mount_library(
+        library,
+        player,
+        history_index,
+        history_roots,
+        window,
+        tk,
+        ttk,
+        messagebox,
+        (background, ink, muted, accent),
+        FFMPEG,
+    )
+
+    panel = tk.Frame(studio, bg=BG)
+    panel.pack(fill="both", expand=True)
+    label(panel, "新建分离", 30, INK, True).pack(anchor="w", pady=(0, px(19)))
 
     def remember():
         try:
@@ -207,9 +347,14 @@ def gui():
             status.set("无法保存设置，下次启动可能需要重新选择")
 
     def choose_audio():
-        path = filedialog.askopenfilename(parent=window, title="选择源音频", filetypes=[
-            ("音频文件", "*.ncm *.mp3 *.wav *.flac *.m4a *.ogg *.aac *.opus"), ("所有文件", "*.*"),
-        ])
+        path = filedialog.askopenfilename(
+            parent=window,
+            title="选择源音频",
+            filetypes=[
+                ("音频文件", "*.ncm *.mp3 *.wav *.flac *.m4a *.ogg *.aac *.opus"),
+                ("所有文件", "*.*"),
+            ],
+        )
         if path:
             source.set(path)
 
@@ -219,30 +364,82 @@ def gui():
             dest.set(path)
             remember()
 
-    for row, label, value, action, caption in (
-        (1, "源音频", source, choose_audio, "选择文件…"),
-        (3, "输出文件夹", dest, choose_output, "更换目录…"),
-    ):
-        tk.Label(panel, text=label, bg="white", fg=ink,
-                 font=("Microsoft YaHei UI", 10, "bold")).grid(row=row, column=0, sticky="w", pady=(7, 4))
-        entry = ttk.Entry(panel, textvariable=value, style="Beat.TEntry")
-        entry.grid(row=row + 1, column=0, sticky="ew", padx=(0, 10))
-        ttk.Button(panel, text=caption, command=action, style="Beat.TButton").grid(row=row + 1, column=1, sticky="ew")
-        if row == 1:
-            source_entry = entry
+    drop = canvas(panel, width=1, height=130, cursor="hand2")
+    drop.pack(fill="x")
+    can_drop = False
 
-    tk.Label(panel, text="分离预设", bg="white", fg=ink,
-             font=("Microsoft YaHei UI", 10, "bold")).grid(row=5, column=0, sticky="w", pady=(10, 4))
-    combo = ttk.Combobox(panel, state="readonly", style="Beat.TCombobox",
-                         values=list(presets), textvariable=selected)
-    combo.grid(row=6, column=0, columnspan=2, sticky="ew")
-    def preset_changed(event):
-        detail.set(presets[selected.get()][1])
+    def draw_drop(*_):
+        w = drop.cw()
+        drop.delete("all")
+        rect(drop, 0, 0, w, 130, 18, SOFT)
+        icon(drop, w / 2, 31, "music" if source.get() else "upload", RED, 26)
+        prompt = "拖入音频或点击选择文件" if can_drop else "点击选择音频文件"
+        txt(
+            drop,
+            w / 2,
+            67,
+            fit(Path(source.get()).name if source.get() else prompt, w - 50, 17, True),
+            17,
+            INK,
+            True,
+            anchor="center",
+        )
+        txt(
+            drop,
+            w / 2,
+            99,
+            "点击更换文件"
+            if source.get()
+            else "NCM  /  WAV  /  MP3  /  FLAC  /  M4A  /  OGG  /  AAC  /  OPUS",
+            13,
+            MUTED,
+            anchor="center",
+        )
+
+    source.trace_add("write", draw_drop)
+    drop.bind("<Configure>", draw_drop)
+    drop.bind("<Button-1>", lambda e: choose_audio())
+    window.bind("<Control-o>", lambda e: (show(studio), choose_audio()))
+    label(panel, "分离预设", 16, INK, True).pack(anchor="w", pady=(px(20), px(10)))
+    cards = tk.Frame(panel, bg=BG)
+    cards.pack(fill="x")
+    choices = []
+
+    def choose_preset(name):
+        selected.set(name)
+        detail.set(presets[name][1])
         remember()
+        animate(cards, "select", 175, lambda t: draw_cards(progress=t))
 
-    combo.bind("<<ComboboxSelected>>", preset_changed)
-    tk.Label(panel, textvariable=detail, bg="white", fg=muted,
-             font=("Microsoft YaHei UI", 9)).grid(row=7, column=0, columnspan=2, sticky="w", pady=(5, 0))
+    def draw_cards(*_, progress=1.0):
+        for c, name in choices:
+            on = name == selected.get()
+            w = c.cw()
+            c.delete("all")
+            rect(c, 0, 0, w, 85, 12, mix(LINE, RED, progress) if on else LINE)
+            rect(c, 1, 1, w - 2, 83, 11, mix(BG, SOFT, progress) if on else BG)
+            title, model = name.split(" · ")
+            txt(c, 14, 26, title, 16, RED if on else INK, True)
+            if on:
+                icon(c, w - 22, 25, "check", RED)
+            txt(c, 14, 57, fit(model, w - 22, 12), 12, MUTED)
+
+    for i, name in enumerate(presets):
+        cards.columnconfigure(i, weight=1, uniform="preset")
+        card = canvas(cards, width=1, height=85, cursor="hand2")
+        card.grid(row=0, column=i, sticky="ew", padx=(0, 10 if i < 3 else 0))
+        choices.append((card, name))
+        card.bind("<Configure>", draw_cards)
+        card.bind("<Button-1>", lambda e, n=name: choose_preset(n))
+    label(panel, "", 13, MUTED, textvariable=detail).pack(anchor="w", pady=(px(9), 0))
+    label(panel, "输出文件夹", 16, INK, True).pack(anchor="w", pady=(px(19), px(9)))
+    output_row = tk.Frame(panel, bg=GRAY, padx=px(10), pady=px(4))
+    output_row.pack(fill="x")
+    Button(output_row, choose_output, "更换目录", w=92).pack(side="right")
+    out = tk.Entry(
+        output_row, textvariable=dest, font=font(14), bg=GRAY, fg=INK, bd=0, insertbackground=RED
+    )
+    out.pack(side="left", fill="x", expand=True, padx=px(6))
 
     def receive_drop(event):
         paths = window.tk.splitlist(event.data)
@@ -250,51 +447,38 @@ def gui():
             status.set("请一次拖入一个音频文件")
             return REFUSE_DROP
         source.set(paths[0])
+        show(studio)
         return COPY
 
     try:
         from tkinterdnd2 import COPY, DND_FILES, REFUSE_DROP, TkinterDnD
 
         TkinterDnD._require(window)
-        for target in (panel, source_entry):
+        for target in (workspace, panel, drop):
             target.drop_target_register(DND_FILES)
             target.dnd_bind("<<Drop>>", receive_drop)
+        can_drop = True
     except (ImportError, RuntimeError, tk.TclError):
         pass
-    else:
-        status.set("拖入音频（支持 NCM），或点击「选择文件」")
 
-    results_panel = tk.Frame(panel, bg="white")
-    results_panel.grid(row=8, column=0, columnspan=2, sticky="ew", pady=(17, 0))
-    results_panel.columnconfigure(1, weight=1)
-    results_panel.grid_remove()
-    tk.Label(results_panel, text="试听结果", bg="white", fg=ink,
-             font=("Microsoft YaHei UI", 10, "bold")).grid(row=0, column=0, padx=(0, 12))
-    track_choice = ttk.Combobox(results_panel, state="readonly", style="Beat.TCombobox")
-    track_choice.grid(row=0, column=1, sticky="ew", padx=(0, 8))
+    def source_changed(*_):
+        if not start_button.instate(["disabled"]):
+            status.set("已选择音频" if source.get() else "请选择一首音频")
 
-    def preview():
-        path = tracks.get(track_choice.get())
-        if path is None:
-            return
-        try:
-            winsound.PlaySound(str(path), winsound.SND_FILENAME | winsound.SND_ASYNC | winsound.SND_NODEFAULT)
-        except RuntimeError as error:
-            messagebox.showerror("无法试听", str(error), parent=window)
-
-    def stop_preview():
-        winsound.PlaySound(None, 0)
-
-    ttk.Button(results_panel, text="播放", style="Beat.TButton", command=preview).grid(row=0, column=2, padx=(0, 6))
-    ttk.Button(results_panel, text="停止", style="Beat.TButton", command=stop_preview).grid(row=0, column=3)
-
-    footer = tk.Frame(window, bg=background)
-    footer.pack(side="bottom", fill="x", padx=24, pady=(0, 18), before=panel)
+    source.trace_add("write", source_changed)
+    footer = tk.Frame(studio, bg=background)
+    footer.pack(side="bottom", fill="x", pady=(px(12), 0), before=panel)
     footer.columnconfigure(0, weight=1)
-    tk.Label(footer, textvariable=status, bg=background, fg=muted, anchor="w",
-             font=("Microsoft YaHei UI", 10)).grid(row=0, column=0, sticky="ew", padx=(0, 8))
+    tk.Label(
+        footer,
+        textvariable=status,
+        bg=background,
+        fg=muted,
+        anchor="w",
+        font=("Microsoft YaHei UI", 10),
+    ).grid(row=0, column=0, sticky="ew", padx=(0, px(8)))
     progress = ttk.Progressbar(footer, mode="indeterminate", style="Beat.Horizontal.TProgressbar")
-    progress.grid(row=1, column=0, columnspan=3, sticky="ew", pady=(8, 0))
+    progress.grid(row=1, column=0, columnspan=3, sticky="ew", pady=(px(8), 0))
     progress.grid_remove()
 
     def open_result():
@@ -314,17 +498,8 @@ def gui():
             messagebox.showerror("分离失败", error, parent=window)
             return
         result_dir = result
-        preset_key = result.name.rsplit("-", 2)[-2]
-        stem_labels = {"instrumental": "伴奏", "vocals": "人声", "bass": "贝斯",
-                       "drums": "鼓", "other": "伴奏" if preset_key == "mel" else "其他乐器"}
-        tracks.clear()
-        for path in sorted(result.glob("*.wav")):
-            stem = path.stem.rsplit("_(", 1)[-1].split(")_", 1)[0].lower()
-            tracks[stem_labels.get(stem, path.name)] = path
-        if tracks:
-            track_choice.configure(values=list(tracks))
-            track_choice.current(0)
-            results_panel.grid()
+        refresh_history(result.resolve())
+        show(library)
         status.set("分离完成 · WAV 已保存")
         result_button.state(["!disabled"])
 
@@ -336,9 +511,7 @@ def gui():
             return
         preset = presets[selected.get()][0]
         remember()
-        stop_preview()
         result_dir = None
-        results_panel.grid_remove()
         result_button.state(["disabled"])
         start_button.state(["disabled"])
         status.set("正在分离…")
@@ -347,7 +520,9 @@ def gui():
 
         def task():
             try:
-                result = separate_input(src, output, preset, lambda phase: window.after(0, status.set, phase))
+                result = separate_input(
+                    src, output, preset, lambda phase: window.after(0, status.set, phase)
+                )
             except Exception as error:
                 window.after(0, finish, None, str(error))
             else:
@@ -355,10 +530,22 @@ def gui():
 
         threading.Thread(target=task, daemon=True).start()
 
-    result_button = ttk.Button(footer, text="打开结果", command=open_result, style="Beat.TButton", state="disabled")
-    result_button.grid(row=0, column=1, padx=(0, 8))
-    start_button = ttk.Button(footer, text="开始分离", command=start, style="Primary.Beat.TButton")
+    result_button = Button(footer, open_result, "打开结果", w=108, h=42, kind="gray")
+    result_button.state(["disabled"])
+    result_button.grid(row=0, column=1, padx=(0, px(8)))
+    start_button = Button(footer, start, "开始分离", w=144, h=42, kind="primary")
     start_button.grid(row=0, column=2)
+
+    def close():
+        if start_button.instate(["disabled"]) and not messagebox.askyesno(
+            "正在分离", "退出将中断当前分离，确定退出吗？", parent=window
+        ):
+            return
+        stop_playback()
+        window.destroy()
+
+    window.protocol("WM_DELETE_WINDOW", close)
+    show(library)
     window.mainloop()
 
 
